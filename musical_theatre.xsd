@@ -1,0 +1,626 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  ============================================================
+  뮤지컬 공연 제작사 메타데이터 스키마
+  Musical Theatre Production Metadata Schema
+  버전: Draft 4 (XSD 구현)
+  대상 네임스페이스: https://musical-theatre-schema.org/ns/
+
+  [스키마 목적]
+  이 스키마는 뮤지컬 공연을 기획하는 제작사가 작품의
+  식별 정보, 창작진 크레딧, 공연 형식, 언어, 라이선스,
+  편성 규모를 구조적으로 기록하고 관리할 수 있도록 설계되었다.
+
+  [참조 스키마 — Draft 2 기준]
+  - Dublin Core (dc): title, language, rights 요소 활용
+  - Dublin Core Terms (dcterms): created 요소 활용
+  - MARC Relator (marcrel): 작곡가·작사가·극작가 역할 코드 활용
+  - Schema.org (schema): locationCreated 개념 참조
+  - RDA: 캐리어·콘텐츠 타입 보조 어휘 (미래 확장 대비 선언)
+  - Music Ontology, FRBR, FOAF: OWL/RDF 온톨로지이므로
+    xs:import 불가 → 개념만 차용하여 로컬 정의로 구현
+
+  [테스트 코퍼스 — Draft 2 기준, 10개 오브젝트]
+  Rebecca, Les Misérables, Les Misérables: The Staged Concert (2019),
+  The Book of Mormon, Suffs, Kimberly Akimbo, Operation Mincemeat,
+  명성황후, 엑스칼리버, 웃는남자
+
+  [메타데이터 요소 — Draft 3 기준, 10개]
+  1.  dc:title              — 필수, 반복 가능
+  2.  dcterms:created       — 필수, 반복 불가
+  3.  dc:language           — 필수, 반복 가능
+  4.  dc:rights             — 필수, 반복 가능
+  5.  contributor           — 필수, 반복 가능 (MARC Relator 역할 코드 래핑)
+  6.  locationCreated       — 필수, 반복 불가 (schema:locationCreated 개념)
+  7.  orchestrationScale    — 필수, 반복 가능 (Music Ontology 개념, 로컬 정의)
+  8.  productionType        — 필수, 반복 불가 (FRBR Expression 개념, 로컬 정의)
+  9.  castSize              — 선택, 반복 불가
+  10. licensingTerritory    — 필수, 반복 가능
+
+  [AI 활용 명시]
+  이 XSD는 Claude(Anthropic)의 도움을 받아 작성되었다.
+  사용한 프롬프트: "Draft 3의 데이터 딕셔너리를 바탕으로
+  뮤지컬 공연 메타데이터 XSD를 작성해줘."
+  이후 모든 요소명, 카디널리티, 열거값, 주석 텍스트,
+  네임스페이스 URI, 설계 의도 주석을 Draft 2·3과 직접
+  대조하여 검토하고 수정하였다.
+  targetNamespace, 로컬 요소 구조 결정, import 전략은
+  직접 판단하였다.
+  ============================================================
+-->
+
+<xs:schema
+  xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns="https://musical-theatre-schema.org/ns/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:dcterms="http://purl.org/dc/terms/"
+  xmlns:marcrel="http://id.loc.gov/vocabulary/relators/"
+  xmlns:schema="https://schema.org/"
+  targetNamespace="https://musical-theatre-schema.org/ns/"
+  elementFormDefault="qualified">
+
+  <!--
+    ============================================================
+    외부 스키마 임포트 (xs:import)
+    ============================================================
+    [설계 의도]
+    체크리스트 요건에 따라 이 스키마에서 참조하는 모든
+    외부 네임스페이스에 대해 namespace와 schemaLocation
+    속성을 모두 포함한 xs:import를 선언한다.
+
+    Dublin Core(dc, dcterms)의 요소들은 해당 XSD 파일에서
+    전역(global) 요소로 선언되어 있으므로 ref= 사용이 안전하다.
+
+    Schema.org는 표준 호환 XSD를 공식 배포하지 않으므로
+    locationCreated는 로컬 요소로 구현한다.
+
+    MARC Relator는 역할 코드를 속성값으로 사용하기 위해
+    네임스페이스를 선언하며, 직접 ref= 로 참조하지 않는다.
+
+    [Music Ontology, FRBR, FOAF를 import하지 않는 이유]
+    이 세 어휘는 OWL 온톨로지 또는 RDF 기반 표현 방식으로,
+    XSD 네임스페이스로 직접 임포트할 수 없다.
+    개념은 차용하되, 아래 로컬 타입 정의로 구현한다.
+    ============================================================
+  -->
+
+  <!-- Dublin Core: dc:title, dc:language, dc:rights를 ref=로 참조하기 위해 임포트 -->
+  <xs:import
+    namespace="http://purl.org/dc/elements/1.1/"
+    schemaLocation="dc.xsd"
+/>
+
+  <!-- Dublin Core Terms: dcterms:created를 ref=로 참조하기 위해 임포트 -->
+  <xs:import
+    namespace="http://purl.org/dc/terms/"
+    schemaLocation="dcterms.xsd"
+/>
+
+  <!--
+    MARC Relator: 역할 코드(cmp, lyr, bsl 등)를 contributor 요소의
+    role 속성값으로 사용한다. MARC Relator XSD의 내부 선언 구조에
+    의존하지 않도록 ref= 대신 로컬 contributorType으로 구현한다.
+  -->
+
+  <!--
+    Schema.org: locationCreated의 개념적 출처를 문서화하기 위해 선언.
+    Schema.org는 표준 XSD를 배포하지 않으므로 실제 요소는 로컬로 정의.
+  -->
+
+  <!--
+    ============================================================
+    로컬 simpleType 1: orchestrationScaleType
+    (요소 7: orchestrationScale의 통제어휘)
+    ============================================================
+    [설계 의도]
+    Draft 3 데이터 딕셔너리의 통제어휘를 xs:restriction +
+    xs:enumeration으로 구현한다. 이렇게 하면 스키마 수준에서
+    유효하지 않은 값의 입력을 차단할 수 있다.
+
+    Music Ontology의 편성(instrumentation) 어휘 개념을 차용했으나,
+    Music Ontology는 OWL 온톨로지이므로 XSD로 직접 임포트할 수 없다.
+    따라서 도메인 고유의 통제어휘로 로컬 정의한다.
+
+    열거값은 Draft 3 데이터 딕셔너리와 정확히 일치:
+    Full Orchestra | Chamber Orchestra | Small Ensemble |
+    Piano-only | A Cappella
+    ============================================================
+  -->
+  <xs:simpleType name="orchestrationScaleType">
+    <xs:annotation>
+      <xs:documentation>
+        공연에 필요한 음악 편성 규모의 통제어휘.
+        Music Ontology의 편성 어휘 개념에서 영감을 받았으나,
+        Music Ontology는 OWL 온톨로지이므로 XSD 직접 임포트가 불가하여
+        로컬로 정의한다.
+        허용값: Full Orchestra, Chamber Orchestra, Small Ensemble,
+        Piano-only, A Cappella
+      </xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Full Orchestra"/>
+      <xs:enumeration value="Chamber Orchestra"/>
+      <xs:enumeration value="Small Ensemble"/>
+      <xs:enumeration value="Piano-only"/>
+      <xs:enumeration value="A Cappella"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+
+  <!--
+    ============================================================
+    로컬 simpleType 2: productionTypeValue
+    (요소 8: productionType의 통제어휘)
+    ============================================================
+    [설계 의도]
+    FRBR의 Work/Expression 구분 개념을 XSD 수준에서 구현하기 위한
+    통제어휘이다. 동일 제목의 두 레코드(예: Les Misérables 정식 공연
+    vs Les Misérables: The Staged Concert)를 productionType 값으로
+    구분할 수 있게 한다.
+
+    FRBR은 RDF 기반이므로 XSD 임포트가 불가하여 로컬 정의한다.
+
+    열거값은 Draft 3 데이터 딕셔너리와 정확히 일치:
+    Full Stage Production | Concert Version | Semi-Staged Concert |
+    One-Act | Workshop | Revival | Tour Production
+    ============================================================
+  -->
+  <xs:simpleType name="productionTypeValue">
+    <xs:annotation>
+      <xs:documentation>
+        공연 형식을 분류하는 통제어휘.
+        FRBR의 Expression 레벨 개념(동일 Work의 다른 실현 형태 구분)에서
+        영감을 받았으나, FRBR은 RDF 기반이므로 로컬 정의한다.
+        허용값: Full Stage Production, Concert Version, Semi-Staged Concert,
+        One-Act, Workshop, Revival, Tour Production
+      </xs:documentation>
+    </xs:annotation>
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Full Stage Production"/>
+      <xs:enumeration value="Concert Version"/>
+      <xs:enumeration value="Semi-Staged Concert"/>
+      <xs:enumeration value="One-Act"/>
+      <xs:enumeration value="Workshop"/>
+      <xs:enumeration value="Revival"/>
+      <xs:enumeration value="Tour Production"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+
+  <!--
+    ============================================================
+    로컬 complexType: contributorType
+    (요소 5: contributor의 타입)
+    ============================================================
+    [설계 의도]
+    MARC Relator는 역할별 URI를 제공하지만, 해당 XSD 내부 구조가
+    전역 요소 선언을 보장하지 않아 ref= 사용이 불안전하다.
+    따라서 이름(텍스트 콘텐츠)과 MARC Relator 역할 코드(속성)를
+    함께 담는 로컬 complexType을 정의한다.
+
+    FOAF의 Person 클래스(이름, 식별자) 개념도 참조하였으나,
+    FOAF는 OWL 온톨로지이므로 로컬로 구현한다.
+
+    xs:simpleContent + xs:extension을 사용하는 이유:
+    텍스트 콘텐츠(이름)와 속성(role 코드)을 동시에 가져야 하기 때문.
+
+    role 속성을 enumeration이 아닌 xs:string으로 정의한 이유:
+    Draft 3에 명시된 주요 3개 코드(cmp, lyr, bsl) 외에도
+    chr(안무가), drt(연출가), pro(프로듀서) 등 확장이 가능하도록
+    모든 유효한 MARC Relator 코드를 허용한다.
+    ============================================================
+  -->
+  <xs:complexType name="contributorType">
+    <xs:annotation>
+      <xs:documentation>
+        뮤지컬 작품의 창작 기여자. 기여자 이름을 텍스트 콘텐츠로,
+        MARC Relator 역할 코드를 role 속성으로 저장한다.
+        주요 역할 코드: cmp(작곡가), lyr(작사가), bsl(극작가/대본작가),
+        chr(안무가), drt(연출가), pro(프로듀서).
+        FOAF Person 클래스 개념을 참조하였으나, FOAF는 OWL 온톨로지이므로
+        로컬로 구현한다.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <!--
+          role 속성: MARC Relator 역할 코드. use="required"로 설정하여
+          모든 contributor 항목이 역할을 명시하도록 강제한다.
+          역할이 불명확한 기여자 입력을 방지하기 위함이다.
+        -->
+        <xs:attribute name="role" type="xs:string" use="required"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+
+  <!--
+    ============================================================
+    루트 요소: musicalProductionRecord
+    ============================================================
+    [설계 의도]
+    하나의 레코드가 하나의 뮤지컬 공연 인스턴스를 기술한다.
+    FRBR 개념의 Work/Expression 구분은 productionType 요소(요소 8)로
+    구현된다: 동일한 dc:title을 공유하지만 productionType이 다른
+    두 레코드는 같은 Work의 다른 Expression이다.
+    (예: Les Misérables 정식 공연 vs The Staged Concert 2019)
+
+    xs:sequence를 사용하는 이유:
+    모든 레코드에서 일관된 요소 순서를 강제하여 가독성과
+    시스템 상호운용성을 높이기 위함이다.
+
+    recordID 속성: 제작사 카탈로그 시스템 내 고유 레코드 식별자.
+    ============================================================
+  -->
+  <xs:element name="musicalProductionRecord">
+    <xs:annotation>
+      <xs:documentation>
+        루트 요소. 하나의 뮤지컬 공연에 대한 메타데이터 레코드를 나타낸다.
+        동일한 제목의 두 레코드가 서로 다른 productionType 값을 가질 경우,
+        이는 동일 Work의 서로 다른 Expression(실현 형태)을 의미한다.
+      </xs:documentation>
+    </xs:annotation>
+    <xs:complexType>
+      <xs:sequence>
+        <!--
+          =====================================================
+          요소 순서 설계 의도
+          =====================================================
+          요소 순서는 "작품 자체 → 공연 실현 → 창작진 → 출처 →
+          규모 → 권리/라이선스"의 흐름을 따른다.
+          이는 FRBR의 Work → Expression 흐름을 반영한 것이기도 하다.
+
+          1-2. 작품 식별 (dc:title, dcterms:created):
+               레코드의 정체성을 결정하는 최상위 정보.
+          3-5. 공연 특성 (dc:language, productionType, orchestrationScale):
+               동일 Work의 다른 버전을 구분하는 FRBR Expression 레벨 정보.
+          6.   창작진 (contributor):
+               작품과 공연 형태 확정 후 창작 주체를 기록.
+          7.   출처/지역 (locationCreated):
+               창작진 다음에 창작 배경 맥락을 제공.
+          8.   규모 (castSize):
+               선택 요소이며 실용적 정보로 후반부에 배치.
+          9-10. 권리/라이선스 (dc:rights, licensingTerritory):
+               앞선 정보가 모두 확정된 후 최종적으로 판단하는 정보.
+               이 스키마의 핵심 목적인 공연 가능 지역 확인을 마지막에 배치.
+          =====================================================
+        --> <!--
+          =====================================================
+          요소 1: dc:title
+          출처: Dublin Core (http://purl.org/dc/elements/1.1/title)
+          카디널리티: 필수(minOccurs="1"), 반복 가능(maxOccurs="unbounded")
+          =====================================================
+          [설계 의도]
+          dc:title은 Dublin Core XSD에서 전역 요소로 선언되어 있으므로
+          ref="dc:title" 사용이 안전하다.
+
+          반복 가능으로 설정한 이유:
+          동일 레코드 내에서 원어 제목과 번역 제목을 모두 기록할 수 있다.
+          예: "Rebecca"와 "레베카"를 동시에 기록.
+          xml:lang 속성으로 언어를 구분한다.
+        -->
+        <xs:element ref="dc:title" minOccurs="1" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>
+              라이선싱 및 공연 자료에 표기되는 뮤지컬 작품의 공식 제목.
+              부제목 또는 대안 제목을 포함할 수 있다.
+              반복 가능: 번역 제목 또는 대안 제목 형태를 수용하기 위함
+              (예: 영어 제목과 한국어 제목 동시 기록).
+              출처: Dublin Core dc:title
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 2: dcterms:created
+          출처: Dublin Core Terms (http://purl.org/dc/terms/created)
+          카디널리티: 필수(minOccurs="1"), 반복 불가(maxOccurs="1")
+          =====================================================
+          [설계 의도]
+          dcterms:created는 DC Terms XSD에서 전역 요소로 선언되어
+          있으므로 ref= 사용이 안전하다.
+
+          반복 불가로 설정한 이유:
+          작품당 세계 초연은 하나뿐이기 때문이다.
+          날짜 전체를 모르는 경우 연도(YYYY)만 기록 가능.
+        -->
+        <xs:element ref="dcterms:created" minOccurs="1" maxOccurs="1">
+          <xs:annotation>
+            <xs:documentation>
+              뮤지컬 작품의 세계 초연 날짜.
+              ISO 8601 형식(YYYY-MM-DD 또는 YYYY) 사용.
+              특정 공연 또는 리바이벌이 아닌 세계 초연을 기준으로 함.
+              출처: Dublin Core Terms dcterms:created
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 3: dc:language
+          출처: Dublin Core (http://purl.org/dc/elements/1.1/language)
+          카디널리티: 필수(minOccurs="1"), 반복 가능(maxOccurs="unbounded")
+          =====================================================
+          [설계 의도]
+          dc:language는 Dublin Core XSD에서 전역 요소로 선언되어 있다.
+
+          반복 가능으로 설정한 이유:
+          이중 언어 또는 다국어 공연을 수용하기 위함이다.
+          원작 언어가 아닌 해당 공연의 실제 공연 언어를 기록한다.
+          ISO 639-1 코드 권장 (en, ko, ja, de).
+        -->
+        <xs:element ref="dc:language" minOccurs="1" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>
+              공연이 이루어지는 주요 언어.
+              ISO 639-1 언어 코드 권장(en, ko, ja, de).
+              반복 가능: 이중 언어 또는 다국어 공연 수용.
+              원작 원어가 아닌 해당 공연의 언어를 반영.
+              출처: Dublin Core dc:language
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 4: productionType
+          출처: 로컬 정의; FRBR Expression 레벨 개념 참조
+          타입: productionTypeValue (위에서 정의)
+          카디널리티: 필수(minOccurs="1"), 반복 불가(maxOccurs="1")
+          =====================================================
+          [설계 의도]
+          위에서 정의한 productionTypeValue를 타입으로 사용하여
+          xs:enumeration 통제어휘를 강제한다.
+
+          반복 불가로 설정한 이유:
+          각 레코드는 하나의 공연 형식을 기술하기 때문이다.
+          이 요소가 FRBR Work/Expression 구분의 핵심 구현 요소이다.
+          예: Les Misérables (Full Stage Production)와
+          Les Misérables: The Staged Concert (Semi-Staged Concert)는
+          dc:title을 공유하지만 이 요소 값이 다르다.
+
+          Draft 3 데이터 딕셔너리에서 반복 불가(X)로 명시.
+        -->
+        <xs:element name="productionType" type="productionTypeValue"
+          minOccurs="1" maxOccurs="1">
+          <xs:annotation>
+            <xs:documentation>
+              추상적 작품(Work)의 실현 형태(Expression)로서 공연 형식 분류.
+              통제어휘: Full Stage Production, Concert Version,
+              Semi-Staged Concert, One-Act, Workshop, Revival, Tour Production.
+              FRBR Expression 레벨 개념에서 영감을 받아 로컬로 정의.
+              레코드당 하나의 공연 형식만 기록.
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 5: orchestrationScale
+          출처: 로컬 정의; Music Ontology 편성 어휘 개념 참조
+          타입: orchestrationScaleType (위에서 정의)
+          카디널리티: 필수(minOccurs="1"), 반복 가능(maxOccurs="unbounded")
+          =====================================================
+          [설계 의도]
+          위에서 정의한 orchestrationScaleType을 타입으로 사용하여
+          xs:enumeration 통제어휘를 강제한다.
+
+          반복 가능으로 설정한 이유:
+          동일 작품이 여러 편성 버전으로 존재할 수 있기 때문이다.
+          예: Sweeney Todd는 풀 오케스트라 버전과 챔버 버전 모두 존재.
+          두 값을 동일 레코드에 기록 가능.
+
+          필수로 설정한 이유:
+          편성 규모는 제작사의 예산 및 공연장 계획에
+          핵심적인 정보이기 때문이다.
+        -->
+        <xs:element name="orchestrationScale" type="orchestrationScaleType"
+          minOccurs="1" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>
+              공연에 필요한 음악 편성의 규모 및 유형 분류.
+              통제어휘: Full Orchestra, Chamber Orchestra, Small Ensemble,
+              Piano-only, A Cappella.
+              반복 가능: 동일 작품의 복수 편성 버전 기록 가능.
+              Music Ontology 편성 어휘 개념에서 영감을 받아 로컬로 정의.
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 6: contributor
+          출처: 로컬 정의; 역할 코드는 MARC Relator 참조
+          타입: contributorType (위에서 정의)
+          카디널리티: 필수(minOccurs="1"), 반복 가능(maxOccurs="unbounded")
+          =====================================================
+          [설계 의도]
+          MARC Relator의 세 가지 역할 코드(cmp, lyr, bsl)를 별개의
+          ref= 요소로 선언하는 대신, role 속성을 가진 단일 로컬 요소로
+          통합하였다. 이렇게 하면 MARC Relator XSD 내부 구조에 대한
+          의존성을 제거하면서도 역할 구분을 명확히 유지할 수 있다.
+
+          필수로 설정한 이유:
+          Draft 3 데이터 딕셔너리에서 "적어도 하나의 contributor가
+          필수"로 명시되어 있기 때문이다.
+
+          반복 가능으로 설정한 이유:
+          작품마다 여러 창작 기여자(작곡가·작사가·극작가 등)가 있기 때문.
+        -->
+        <xs:element name="contributor" type="contributorType"
+          minOccurs="1" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>
+              뮤지컬 작품의 주요 창작 기여자에 대한 역할별 크레딧.
+              텍스트 콘텐츠: 기여자 이름 (성, 이름 형식 권장).
+              role 속성: MARC Relator 코드 —
+              cmp(작곡가), lyr(작사가), bsl(극작가/대본작가),
+              chr(안무가), drt(연출가), pro(프로듀서).
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 7: locationCreated
+          출처: 로컬 정의; schema:locationCreated 개념 참조
+          카디널리티: 필수(minOccurs="1"), 반복 불가(maxOccurs="1")
+          =====================================================
+          [설계 의도]
+          Schema.org는 전역 요소로 선언된 표준 호환 XSD를 공식 배포하지
+          않으므로, schema:locationCreated와 동일한 의미론을 가진
+          로컬 요소로 구현한다.
+
+          xs:complexType + xs:simpleContent + xs:extension을 사용한 이유:
+          자유 텍스트 콘텐츠(도시/국가명)와 함께 countryCode 속성
+          (ISO 3166-1 alpha-2)을 추가하여 기계 판독 가능한 필터링을
+          지원하기 위함이다.
+
+          반복 불가로 설정한 이유:
+          작품당 출처 지역은 하나이기 때문이다.
+          특정 라이선스 공연이 아닌 작품 자체의 창작 출처를 기록한다.
+        -->
+        <xs:element name="locationCreated" minOccurs="1" maxOccurs="1">
+          <xs:annotation>
+            <xs:documentation>
+              뮤지컬 작품이 원래 창작되고 세계 초연을 받은 국가 또는 도시.
+              ISO 3166-1 국가 코드(US, GB, KR) 또는 도시/국가 형식 사용.
+              특정 라이선스 공연이 아닌 작품 자체의 출처를 기술.
+              schema:locationCreated와 의미론적으로 동일.
+            </xs:documentation>
+          </xs:annotation>
+          <xs:complexType>
+            <xs:simpleContent>
+              <!--
+                xs:extension base="xs:string":
+                자유 텍스트 콘텐츠(예: "Republic of Korea")와
+                countryCode 속성(예: "KR")을 동시에 허용.
+              -->
+              <xs:extension base="xs:string">
+                <!--
+                  countryCode 속성: ISO 3166-1 alpha-2 코드. optional로 설정한 이유:
+                  국가 코드를 모르는 경우에도 자유 텍스트만으로 기록 가능하도록 하기 위함.
+                  지리 필터링 시스템과의 상호운용성을 위해 가능하면 입력 권장.
+                -->
+                <xs:attribute name="countryCode" type="xs:string" use="optional"/>
+              </xs:extension>
+            </xs:simpleContent>
+          </xs:complexType>
+        </xs:element> <!--
+          =====================================================
+          요소 8: castSize
+          출처: 로컬 정의 (도메인 고유)
+          카디널리티: 선택(minOccurs="0"), 반복 불가(maxOccurs="1")
+          =====================================================
+          [설계 의도]
+          xs:positiveInteger를 사용하는 이유:
+          캐스트 인원수는 반드시 양의 정수여야 하므로 0이나
+          음수를 원천 차단한다.
+
+          선택(optional)으로 설정한 이유:
+          Draft 3 데이터 딕셔너리에서 "Optional"로 명시되어 있으며,
+          일부 라이선스 공연에서는 정확한 캐스트 수를 알 수 없는
+          경우가 있기 때문이다.
+
+          반복 불가로 설정한 이유:
+          레코드당 하나의 캐스트 규모 값만 기록한다.
+          범위(예: 20-25)가 있는 경우 최솟값을 기록한다.
+          오케스트라 및 스태프는 포함하지 않는다.
+        -->
+        <xs:element name="castSize" minOccurs="0" maxOccurs="1">
+          <xs:annotation>
+            <xs:documentation>
+              공연에 필요한 총 배우(퍼포머) 수.
+              양의 정수만 허용. 오케스트라 및 프로덕션 스태프 제외.
+              라이선스 자료 기준 최소 필요 인원을 기록.
+              정확한 수를 알 수 없는 경우 생략 가능.
+            </xs:documentation>
+          </xs:annotation>
+          <xs:simpleType>
+            <!--
+              xs:positiveInteger를 제한하는 이유:
+              0명 또는 음수와 같이 논리적으로 불가능한 값을 방지하기 위함.
+              상한은 설정하지 않음: 명성황후·엑스칼리버 등 대형 작품은
+              35명 이상의 캐스트를 보유할 수 있기 때문이다.
+            -->
+            <xs:restriction base="xs:positiveInteger"/>
+          </xs:simpleType>
+        </xs:element> <!--
+          =====================================================
+          요소 9: dc:rights
+          출처: Dublin Core (http://purl.org/dc/elements/1.1/rights)
+          카디널리티: 필수(minOccurs="1"), 반복 가능(maxOccurs="unbounded")
+          =====================================================
+          [설계 의도]
+          dc:rights는 Dublin Core XSD에서 전역 요소로 선언되어 있다.
+
+          반복 가능으로 설정한 이유:
+          원저작권자와 지역 라이선스 보유자가 공동으로 권리를
+          보유하는 경우를 수용하기 위함이다.
+          예: Cameron Mackintosh Ltd.(원저작권자)와
+          EMK Musical Company(한국 라이선스 보유자).
+          licensingTerritory(요소 10)와 함께 사용한다.
+        -->
+        <xs:element ref="dc:rights" minOccurs="1" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>
+              작품에 대한 권리 및 라이선스 정보.
+              권리 보유자와 공연 라이선스 조건을 포함한다.
+              반복 가능: 복수의 권리 보유자 수용.
+              licensingTerritory(요소 10)와 함께 사용하여
+              권리 보유자와 해당 지역을 함께 명시한다.
+              출처: Dublin Core dc:rights
+            </xs:documentation>
+          </xs:annotation>
+        </xs:element> <!--
+          =====================================================
+          요소 10: licensingTerritory
+          출처: 로컬 정의 (도메인 고유)
+          카디널리티: 필수(minOccurs="1"), 반복 가능(maxOccurs="unbounded")
+          =====================================================
+          [설계 의도]
+          이 스키마의 핵심 목적 요소이다:
+          제작사가 특정 작품을 합법적으로 공연할 수 있는 지역을
+          확인할 수 있도록 지원한다.
+
+          반복 가능으로 설정한 이유:
+          하나의 작품이 복수의 지역에서 라이선스를 보유할 수 있기 때문이다.
+          예: Rebecca는 KR, JP, AT 각각 별도 라이선스 보유자 존재.
+
+          xs:complexType + xs:simpleContent + xs:extension을 사용한 이유:
+          자유 텍스트(국가명 또는 지역 설명)와 함께 countryCode 속성
+          (ISO 3166-1 alpha-2)을 추가하여 기계 판독 가능한 지역
+          필터링을 지원하기 위함이다.
+
+          dc:rights(요소 4)와 함께 사용하여 권리 보유자와
+          해당 지역을 함께 명시한다.
+        -->
+        <xs:element name="licensingTerritory" minOccurs="1" maxOccurs="unbounded">
+          <xs:annotation>
+            <xs:documentation>
+              뮤지컬 작품의 공연 권리가 라이선스되었거나
+              라이선스 가능한 지리적 지역.
+              ISO 3166-1 국가 코드(KR, JP, DE, GB, US) 또는 지역 설명 사용.
+              반복 가능: 복수 지역 기록 가능.
+              dc:rights와 함께 사용하여 지역과 권리 보유자를 함께 명시.
+            </xs:documentation>
+          </xs:annotation>
+          <xs:complexType>
+            <xs:simpleContent>
+              <!--
+                locationCreated와 동일한 패턴 적용:
+                자유 텍스트 콘텐츠 + countryCode 속성으로
+                기계 판독 가능한 지역 필터링 지원.
+              -->
+              <xs:extension base="xs:string">
+                <xs:attribute name="countryCode" type="xs:string" use="optional"/>
+              </xs:extension>
+            </xs:simpleContent>
+          </xs:complexType>
+        </xs:element>
+
+      </xs:sequence>
+
+      <!--
+        recordID 속성: 로컬 고유 레코드 식별자.
+        [설계 의도]
+        use="required"로 설정하여 모든 레코드가 식별자를 보유하도록 강제.
+        xs:string으로 정의하여 제작사의 자체 명명 규칙을 허용
+        (예: "REC-001", "rebecca-emk-2023").
+      -->
+      <xs:attribute name="recordID" type="xs:string" use="required"/>
+
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>
